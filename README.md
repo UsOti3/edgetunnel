@@ -223,3 +223,74 @@
 ---
 
 **如果您觉得项目对您有帮助，请给一个 Star 🌟，这是对我最大的鼓励！**
+
+---
+
+## 🛠️ UsOti3 定制特性与部署说明
+
+本 Fork 基于 `cmliu/edgetunnel:main`，采用最小侵入设计，保留 `_worker.js` 单文件独立运行（兼容 Cloudflare Workers / Pages / 控制台粘贴）以及上游 `/admin` 全功能面板，并新增以下能力：
+
+### 1. 原生多客户端订阅直出（免外部 SUBAPI）
+
+无需请求第三方 `SUBAPI`，直接在 Worker 边缘侧本地生成多客户端配置：
+
+| 参数 / 触发方式 | 输出格式 | Content-Type | 说明 |
+| --- | --- | --- | --- |
+| `?native=mihomo`（别名 `?mihomo`） | Mihomo / Clash Meta YAML | `application/x-yaml` | 输出 `proxies:` 节点列表，完整支持 VLESS / Trojan / SS（WS / gRPC / XHTTP / ECH） |
+| `?native=egern`（别名 `?egern`） | Egern YAML | `application/x-yaml` | 输出 `- vless:` / `- trojan:` 标准节点（WS / gRPC）；自动过滤 Egern 暂不支持的传输并加 `# skipped` 注释 |
+| `?native=surge` | Surge 代理行 | `text/plain` | 自动按 Trojan + WS 输出并对路径逗号转义 `%2C` |
+| `?native=loon` | Loon 代理行 | `text/plain` | 输出原生 `VLESS` / `Trojan` 代理行（WS / gRPC） |
+| `?native=uri`（别名 `?uri` / `?raw`） | 明文 URI 列表 | `text/plain` | 每行一条节点链接，便于 Sub-Store 或脚本消费 |
+| `?native=b64`（别名 `?native=base64`） | Base64 编码 | `text/plain` | UTF-8 安全的 Base64 URI 列表 |
+| `?native=json`（别名 `?json`） | 结构化 JSON | `application/json` | 输出完整标准化节点字段与原始 `uri` |
+
+- **全局开关**：在 Cloudflare Worker 环境变量中设置 `NATIVE_SUB=true`（或 `1`），则 Mihomo / Clash / Egern / Surge / Loon 客户端按默认订阅链接访问 `/sub?token=<TOKEN>` 时也会自动走本地直出。
+- **强制回退**：任何请求附加 `?subapi=1` 可随时强制回退上游外部 `SUBAPI` 流程。
+
+#### 客户端接入示例（占位符脱敏）
+
+- **Egern `policy_groups` 外部订阅源**：
+  ```yaml
+  policy_groups:
+    - select:
+        name: 节点订阅源
+        urls:
+          - 'https://your-worker.example.invalid/sub?token=<SUB_TOKEN>&native=egern'
+        update_interval: 86400
+  ```
+- **Mihomo / Clash Verge Rev Proxy Provider**：
+  ```yaml
+  proxy-providers:
+    edgetunnel:
+      type: http
+      url: "https://your-worker.example.invalid/sub?token=<SUB_TOKEN>&native=mihomo"
+      interval: 3600
+      path: ./providers/edgetunnel.yaml
+  ```
+- **Sub-Store 通用直拉**：使用 `https://your-worker.example.invalid/sub?token=<SUB_TOKEN>&native=uri`（或 `&native=json`）。
+
+### 2. Cloudflare Workers CI/CD 与安全配置
+
+`wrangler.toml` 已更新为 `compatibility_date = "2026-12-07"` 并启用 `[observability]` 日志与链路追踪（`keep_vars = true` 保留控制台变量）。
+
+本仓库为公开仓，**切勿向代码或 `wrangler.toml` 提交任何真实密钥或 ID**。在 GitHub 仓库 **Settings → Secrets and variables → Actions** 配置后即可自动/手动部署：
+
+| 类型 | 名称 | 是否必填 | 用途 |
+| --- | --- | --- | --- |
+| Secret | `CLOUDFLARE_API_TOKEN` | 部署必填 | 拥有 Edit Cloudflare Workers 权限的 API Token |
+| Secret | `CLOUDFLARE_ACCOUNT_ID` | 部署必填 | Cloudflare Account ID |
+| Secret | `CF_KV_NAMESPACE_ID` | 推荐 | 绑定 `KV` 命名空间 ID（CI 运行期动态注入，不落盘仓库） |
+| Variable | `CF_WORKER_NAME` | 可选 | 覆盖默认 Worker 名称 `edgetunnel` |
+
+Worker 运行时密钥（`ADMIN`、`UUID`、`KEY`、`NATIVE_SUB` 等）继续在 Cloudflare Worker 控制台或 `wrangler secret` 维护。
+
+### 3. 上游同步与本地校验
+
+- `.github/workflows/sync.yml` 每日将 `cmliu/edgetunnel:main` 镜像同步至 `upstream-main` 分支，不再无人值守直合 `main`；需要跟进上游时通过 PR 将 `upstream-main` 合并进 `main`。
+- 本地或 CI 校验命令：
+  ```bash
+  node --check _worker.js
+  node --test tests/native-sub.test.mjs
+  npx --yes wrangler@4 deploy --dry-run
+  ```
+

@@ -1,8 +1,21 @@
-name = "v20251104"
+name = "edgetunnel"
 main = "_worker.js"
-compatibility_date = "2025-11-04"
+compatibility_date = "2026-12-07"
 keep_vars = true
 
-#[[kv_namespaces]]
-#binding = "KV"			#KV绑定名默认不可修改
-#id = ""				#KV数据库id
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.05
+
+# 本地部署可取消注释并填入 KV Namespace ID；
+# GitHub Actions 部署请配置 Secret: CF_KV_NAMESPACE_ID（切勿向公开仓库提交真实 ID）
+# [[kv_namespaces]]
+# binding = "KV"
+# id = ""

@@ -18,6 +18,7 @@ GRAINTCP_*
 # Cloudflare Workers
 .wrangler/
 wrangler-install.log
+wrangler.ci.toml
 
 # IDE
 .vscode/
