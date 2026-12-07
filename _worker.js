@@ -335,6 +335,16 @@ export default {
 							responseHeaders["Subscription-Userinfo"] = `upload=${pagesSum}; download=${workersSum}; total=${total}; expire=4102329600`; // 2099-12-31 到期时间
 						}
 						const isSubConverterRequest = url.searchParams.has('b64') || url.searchParams.has('base64') || request.headers.get('subconverter-request') || request.headers.get('subconverter-version') || ua.includes('subconverter') || ua.includes(('CF-Workers-SUB').toLowerCase()) || 作为优选订阅生成器;
+						const 原生订阅格式 = 解析原生订阅格式(url, ua, env, { isSubConverterRequest, 作为优选订阅生成器 });
+						if (原生订阅格式) {
+							if (!ua.includes('mozilla')) responseHeaders["Content-Disposition"] = `attachment; filename*=utf-8''${encodeURIComponent(config_JSON.优选订阅生成.SUBNAME)}`;
+							const 协议类型 = (原生订阅格式 === 'surge' && config_JSON.协议类型 !== 'ss') ? 'tro' + 'jan' : config_JSON.协议类型;
+							const { 完整优选IP, 其他节点LINK, 反代IP池 } = await 收集优选节点数据({ url, request, env, config_JSON, 本机标识头 });
+							const 原生结果 = 渲染原生订阅({ format: 原生订阅格式, 完整优选IP, 其他节点LINK, 反代IP池, config_JSON, userID, 协议类型 });
+							responseHeaders["content-type"] = 原生结果.contentType;
+							responseHeaders["X-EdgeTunnel-Native"] = 原生订阅格式;
+							return new Response(原生结果.body, { status: 200, headers: responseHeaders });
+						}
 						const 订阅类型 = isSubConverterRequest
 							? 'mixed'
 							: url.searchParams.has('target')
@@ -356,53 +366,7 @@ export default {
 						let 订阅内容 = '';
 						if (订阅类型 === 'mixed') {
 							const TLS分片参数 = config_JSON.TLS分片 == 'Shadowrocket' ? `&fragment=${encodeURIComponent('1,40-60,30-50,tlshello')}` : config_JSON.TLS分片 == 'Happ' ? `&fragment=${encodeURIComponent('3,1,tlshello')}` : '';
-							let 完整优选IP = [], 其他节点LINK = '', 反代IP池 = [];
-
-							if (!url.searchParams.has('sub') && config_JSON.优选订阅生成.local) { // 本地生成订阅
-								const 完整优选列表 = config_JSON.优选订阅生成.本地IP库.随机IP ? (
-									await 生成随机IP(request, config_JSON.优选订阅生成.本地IP库.随机数量, config_JSON.优选订阅生成.本地IP库.指定端口)
-								)[0] : await env.KV.get('ADD.txt') ? await 整理成数组(await env.KV.get('ADD.txt')) : (
-									await 生成随机IP(request, config_JSON.优选订阅生成.本地IP库.随机数量, config_JSON.优选订阅生成.本地IP库.指定端口)
-								)[0];
-								const 优选API = [], 优选IP = [], 其他节点 = [];
-								for (const 元素 of 完整优选列表) {
-									if (元素.toLowerCase().startsWith('sub://')) {
-										优选API.push(元素);
-									} else {
-										const 备注位置 = 元素.indexOf('#');
-										const 地址部分 = 备注位置 > -1 ? 元素.slice(0, 备注位置) : 元素;
-										const 备注部分 = 备注位置 > -1 ? 元素.slice(备注位置) : '';
-										const subMatch = 元素.match(/sub\s*=\s*([^\s&#]+)/i);
-										if (subMatch && subMatch[1].trim().includes('.')) {
-											const 优选IP作为反代IP = 元素.toLowerCase().includes('proxyip=true');
-											if (优选IP作为反代IP) 优选API.push('sub://' + subMatch[1].trim() + "?proxyip=true" + (元素.includes('#') ? ('#' + 元素.split('#')[1]) : ''));
-											else 优选API.push('sub://' + subMatch[1].trim() + (元素.includes('#') ? ('#' + 元素.split('#')[1]) : ''));
-										} else if (地址部分.toLowerCase().startsWith('https://')) {
-											优选API.push(元素);
-										} else if (地址部分.toLowerCase().includes('://')) {
-											if (元素.includes('#')) {
-												const 地址备注分离 = 元素.split('#');
-												其他节点.push(地址备注分离[0] + '#' + encodeURIComponent(decodeURIComponent(地址备注分离[1])));
-											} else 其他节点.push(元素);
-										} else {
-											if (地址部分.includes('*')) {
-												优选IP.push(替换星号为随机字符(地址部分) + 备注部分);
-											} else 优选IP.push(元素);
-										}
-									}
-								}
-								const 请求优选API内容 = await 请求优选API(优选API, '443', 本机标识头);
-								const 合并其他节点数组 = [...new Set(其他节点.concat(请求优选API内容[1]))];
-								其他节点LINK = 合并其他节点数组.length > 0 ? 合并其他节点数组.join('\n') + '\n' : '';
-								const 优选API的IP = 请求优选API内容[0];
-								反代IP池 = 请求优选API内容[3] || [];
-								完整优选IP = [...new Set(优选IP.concat(优选API的IP))];
-							} else { // 优选订阅生成器
-								let 优选订阅生成器HOST = url.searchParams.get('sub') || config_JSON.优选订阅生成.SUB;
-								const [优选生成器IP数组, 优选生成器其他节点] = await 获取优选订阅生成器数据(优选订阅生成器HOST, 本机标识头);
-								完整优选IP = 完整优选IP.concat(优选生成器IP数组);
-								其他节点LINK += 优选生成器其他节点;
-							}
+							const { 完整优选IP, 其他节点LINK, 反代IP池 } = await 收集优选节点数据({ url, request, env, config_JSON, 本机标识头 });
 							const ECHLINK参数 = config_JSON.ECH ? `&ech=${encodeURIComponent((config_JSON.ECHConfig.SNI ? config_JSON.ECHConfig.SNI + '+' : '') + config_JSON.ECHConfig.DNS)}` : '';
 							const isLoonOrSurge = ua.includes('loon') || ua.includes('surge');
 							const { type: 传输协议, 路径字段名, 域名字段名 } = 获取传输协议配置(config_JSON);
@@ -7620,6 +7584,476 @@ if(!init&&aNonce&&android&&typeof android.postMessage==='function'){ const aPort
 	};
 	return handleRequest;
 })();
+
+// >>> USOTI3_NATIVE_SUB_START
+async function 收集优选节点数据({ url, request, env, config_JSON, 本机标识头 }) {
+	let 完整优选IP = [], 其他节点LINK = '', 反代IP池 = [];
+	if (!url.searchParams.has('sub') && config_JSON.优选订阅生成.local) {
+		const 完整优选列表 = config_JSON.优选订阅生成.本地IP库.随机IP ? (
+			await 生成随机IP(request, config_JSON.优选订阅生成.本地IP库.随机数量, config_JSON.优选订阅生成.本地IP库.指定端口)
+		)[0] : await env.KV.get('ADD.txt') ? await 整理成数组(await env.KV.get('ADD.txt')) : (
+			await 生成随机IP(request, config_JSON.优选订阅生成.本地IP库.随机数量, config_JSON.优选订阅生成.本地IP库.指定端口)
+		)[0];
+		const 优选API = [], 优选IP = [], 其他节点 = [];
+		for (const 元素 of 完整优选列表) {
+			if (元素.toLowerCase().startsWith('sub://')) {
+				优选API.push(元素);
+			} else {
+				const 备注位置 = 元素.indexOf('#');
+				const 地址部分 = 备注位置 > -1 ? 元素.slice(0, 备注位置) : 元素;
+				const 备注部分 = 备注位置 > -1 ? 元素.slice(备注位置) : '';
+				const subMatch = 元素.match(/sub\s*=\s*([^\s&#]+)/i);
+				if (subMatch && subMatch[1].trim().includes('.')) {
+					const 优选IP作为反代IP = 元素.toLowerCase().includes('proxyip=true');
+					if (优选IP作为反代IP) 优选API.push('sub://' + subMatch[1].trim() + "?proxyip=true" + (元素.includes('#') ? ('#' + 元素.split('#')[1]) : ''));
+					else 优选API.push('sub://' + subMatch[1].trim() + (元素.includes('#') ? ('#' + 元素.split('#')[1]) : ''));
+				} else if (地址部分.toLowerCase().startsWith('https://')) {
+					优选API.push(元素);
+				} else if (地址部分.toLowerCase().includes('://')) {
+					if (元素.includes('#')) {
+						const 地址备注分离 = 元素.split('#');
+						其他节点.push(地址备注分离[0] + '#' + encodeURIComponent(decodeURIComponent(地址备注分离[1])));
+					} else 其他节点.push(元素);
+				} else {
+					if (地址部分.includes('*')) {
+						优选IP.push(替换星号为随机字符(地址部分) + 备注部分);
+					} else 优选IP.push(元素);
+				}
+			}
+		}
+		const 请求优选API内容 = await 请求优选API(优选API, '443', 本机标识头);
+		const 合并其他节点数组 = [...new Set(其他节点.concat(请求优选API内容[1]))];
+		其他节点LINK = 合并其他节点数组.length > 0 ? 合并其他节点数组.join('\n') + '\n' : '';
+		const 优选API的IP = 请求优选API内容[0];
+		反代IP池 = 请求优选API内容[3] || [];
+		完整优选IP = [...new Set(优选IP.concat(优选API的IP))];
+	} else {
+		const 优选订阅生成器HOST = url.searchParams.get('sub') || config_JSON.优选订阅生成.SUB;
+		const [优选生成器IP数组, 优选生成器其他节点] = await 获取优选订阅生成器数据(优选订阅生成器HOST, 本机标识头);
+		完整优选IP = 完整优选IP.concat(优选生成器IP数组);
+		其他节点LINK += 优选生成器其他节点;
+	}
+	return { 完整优选IP, 其他节点LINK, 反代IP池 };
+}
+
+function 解析原生订阅格式(url, ua = '', env = {}, ctx = {}) {
+	const params = url.searchParams;
+	if (ctx.作为优选订阅生成器) return null;
+	if (params.has('subapi')) {
+		const subapiFlag = (params.get('subapi') || '1').toLowerCase();
+		if (['', '1', 'true', 'yes'].includes(subapiFlag)) return null;
+	}
+	const lowerUA = String(ua || '').toLowerCase();
+	const formatMap = {
+		mihomo: 'mihomo',
+		clash: 'mihomo',
+		clashmeta: 'mihomo',
+		'clash-meta': 'mihomo',
+		meta: 'mihomo',
+		egern: 'egern',
+		surge: 'surge',
+		loon: 'loon',
+		uri: 'uri',
+		raw: 'uri',
+		text: 'uri',
+		plain: 'uri',
+		b64: 'b64',
+		base64: 'b64',
+		json: 'json',
+	};
+	const inferClientFormat = () => {
+		if (params.has('egern') || lowerUA.includes('egern')) return 'egern';
+		if (params.has('clash') || params.has('mihomo') || lowerUA.includes('clash') || lowerUA.includes('meta') || lowerUA.includes('mihomo')) return 'mihomo';
+		if (params.has('surge') || lowerUA.includes('surge')) return 'surge';
+		if (params.has('loon') || lowerUA.includes('loon')) return 'loon';
+		return null;
+	};
+	const explicitRaw = params.has('native') ? params.get('native') : (params.has('format') ? params.get('format') : null);
+	if (explicitRaw !== null) {
+		const normalized = String(explicitRaw || '').trim().toLowerCase();
+		if (formatMap[normalized]) return formatMap[normalized];
+		if (['', '1', 'true', 'auto'].includes(normalized)) return inferClientFormat() || 'uri';
+		return null;
+	}
+	if (params.has('egern')) return 'egern';
+	if (params.has('mihomo')) return 'mihomo';
+	if (params.has('json')) return 'json';
+	if (params.has('uri') || params.has('raw')) return 'uri';
+	const envNative = ['1', 'true'].includes(String(env?.NATIVE_SUB || '').trim().toLowerCase());
+	if (envNative && !ctx.isSubConverterRequest) return inferClientFormat();
+	return null;
+}
+
+function yamlScalar(val) {
+	if (typeof val === 'boolean' || typeof val === 'number') return String(val);
+	const str = String(val ?? '');
+	if (
+		str === '' ||
+		str.trim() !== str ||
+		/^(?:true|false|null|yes|no|on|off|~)$/i.test(str) ||
+		/^[-+]?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(str) ||
+		/[:#\[\]{}&*!|>'"%@`\\\n\r]/.test(str)
+	) {
+		return JSON.stringify(str);
+	}
+	return str;
+}
+
+function utf8ToBase64(str) {
+	const bytes = new TextEncoder().encode(String(str ?? ''));
+	let binary = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) {
+		binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	}
+	return btoa(binary);
+}
+
+function 构建标准化节点列表({ 完整优选IP = [], 反代IP池 = [], config_JSON = {}, userID = '', 协议类型 = 'vless', isLoonOrSurge = false, shuffleHosts = true }) {
+	const regex = /^(\[[\da-fA-F:]+\]|[\d.]+|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*)(?::(\d+))?(?:#(.+))?$/;
+	const rawHosts = Array.isArray(config_JSON.HOSTS) && config_JSON.HOSTS.length > 0 ? config_JSON.HOSTS : [config_JSON.HOST || 'example.com'];
+	const hostPool = shuffleHosts ? [...rawHosts].sort(() => Math.random() - 0.5) : [...rawHosts];
+	const uuid = config_JSON.UUID || userID;
+	const 传输协议 = config_JSON.传输协议 || 'ws';
+	const gRPC模式 = config_JSON.gRPC模式 === 'multi' ? 'multi' : 'gun';
+	const gRPCUserAgent = (typeof config_JSON.gRPCUserAgent === 'string' && config_JSON.gRPCUserAgent.trim()) ? config_JSON.gRPCUserAgent.trim() : '';
+	const alpnList = String(config_JSON.ALPN || '').split(',').map(s => s.trim()).filter(Boolean);
+	const ECH启用 = Boolean(config_JSON.ECH);
+	const ECH_SNI = config_JSON.ECHConfig?.SNI || '';
+	const ECH_DNS = config_JSON.ECHConfig?.DNS || '';
+	const ECHLINK参数 = ECH启用 ? `&ech=${encodeURIComponent((ECH_SNI ? ECH_SNI + '+' : '') + ECH_DNS)}` : '';
+	const TLS分片参数 = config_JSON.TLS分片 == 'Shadowrocket' ? `&fragment=${encodeURIComponent('1,40-60,30-50,tlshello')}` : config_JSON.TLS分片 == 'Happ' ? `&fragment=${encodeURIComponent('3,1,tlshello')}` : '';
+	const { type: uri传输参数, 路径字段名, 域名字段名 } = 获取传输协议配置({ ...config_JSON, UUID: uuid });
+	const [本机标识头, 本机标识键] = 获取本机标识(uuid);
+	const xhttpExtra = 传输协议 === 'xhttp' ? {
+		xPaddingObfsMode: true,
+		xPaddingMethod: 'tokenish',
+		xPaddingPlacement: 'queryInHeader',
+		xPaddingHeader: 本机标识头,
+		xPaddingKey: 本机标识键,
+		...(config_JSON.连接复用?.启用 === true ? { xmux: config_JSON.连接复用.xmux } : {}),
+	} : null;
+
+	const usedNames = new Map();
+	const dedupName = (baseName) => {
+		const clean = String(baseName || '').trim() || 'node';
+		const count = (usedNames.get(clean) || 0) + 1;
+		usedNames.set(clean, count);
+		return count === 1 ? clean : `${clean} #${count}`;
+	};
+
+	const nodes = [];
+	完整优选IP.forEach((原始地址, idx) => {
+		const match = String(原始地址 || '').match(regex);
+		if (!match) return;
+		const rawServer = match[1];
+		const server = rawServer.replace(/^\[|\]$/g, '');
+		let port = Number(match[2] || 443);
+		let remark = match[3] || rawServer;
+		let 完整节点路径 = config_JSON.完整节点路径 || '/';
+
+		const 链式代理匹配 = remark.match(/\$(socks5|http|https|turn|sstp):\/\/([^#\s]+)/i);
+		if (链式代理匹配) {
+			try {
+				const 代理协议 = 链式代理匹配[1].toLowerCase(), 代理参数 = 链式代理匹配[2];
+				const 链式代理数据 = { type: 代理协议, ...获取SOCKS5账号(代理参数, 获取代理默认端口(代理协议)) };
+				完整节点路径 = `/video/${base64SecretEncode(JSON.stringify(链式代理数据), userID) + (config_JSON.启用0RTT ? '?ed=2560' : '')}`;
+				remark = remark.replace(链式代理匹配[0], '').trim() || rawServer;
+			} catch (error) {
+				console.warn(`[原生订阅] 链式代理解析失败，已忽略该指令: ${链式代理匹配[0]} (${error?.message || error})`);
+			}
+		} else if (反代IP池.length > 0) {
+			const 匹配到的反代IP = 反代IP池.find(p => p.includes(rawServer));
+			if (匹配到的反代IP) 完整节点路径 = (`${config_JSON.PATH || '/'}/proxyip=${匹配到的反代IP}`).replace(/\/\//g, '/') + (config_JSON.启用0RTT ? '?ed=2560' : '');
+		}
+		if (isLoonOrSurge) 完整节点路径 = 完整节点路径.replace(/,/g, '%2C');
+
+		const hostTemplate = hostPool[idx % hostPool.length];
+		const host = 替换星号为随机字符(hostTemplate);
+		const name = dedupName(remark);
+
+		if (协议类型 === 'ss') {
+			const ssTls = Boolean(config_JSON.SS?.TLS);
+			const ssCipher = config_JSON.SS?.加密方式 || 'aes-128-gcm';
+			if (!ssTls) {
+				const TLS端口 = [443, 2053, 2083, 2087, 2096, 8443];
+				const NOTLS端口 = [80, 2052, 2082, 2086, 2095, 8080];
+				port = NOTLS端口[TLS端口.indexOf(port)] ?? port;
+			}
+			const rawPath = config_JSON.随机路径 ? 随机路径(完整节点路径) : 完整节点路径;
+			const ssPathWithEnc = rawPath.includes('?') ? rawPath.replace('?', `?enc=${ssCipher}&`) : `${rawPath}?enc=${ssCipher}`;
+			const pluginPath = ssPathWithEnc.replace(/([=,])/g, '\\$1') + ';mux=0';
+			const rawUri = `ss://${btoa(`${ssCipher}:${uuid}`)}@${rawServer}:${port}?plugin=v2${encodeURIComponent(`ray-plugin;mode=websocket;host=${host};path=${pluginPath}${ssTls ? ';tls' : ''}`) + ECHLINK参数 + TLS分片参数}#${encodeURIComponent(name)}`;
+			nodes.push({
+				name,
+				protocol: 'ss',
+				server,
+				rawServer,
+				port,
+				uuid,
+				transport: 'ws',
+				host,
+				sni: host,
+				path: ssPathWithEnc,
+				serviceName: '',
+				grpcMode: '',
+				grpcUserAgent: '',
+				tls: ssTls,
+				skipCertVerify: Boolean(config_JSON.跳过证书验证),
+				fingerprint: config_JSON.Fingerprint || 'chrome',
+				alpn: alpnList,
+				ech: ECH启用,
+				echSni: ECH_SNI,
+				echDns: ECH_DNS,
+				ssCipher,
+				ssTls,
+				xhttpExtra: null,
+				udp: Boolean(config_JSON.订阅转换配置?.UDP),
+				xudp: Boolean(config_JSON.订阅转换配置?.XUDP),
+				rawUri,
+			});
+			return;
+		}
+
+		const pathValue = 获取传输路径参数值(config_JSON, 完整节点路径, false);
+		const serviceName = 传输协议 === 'grpc' ? pathValue.replace(/^\/+/, '') || 'grpc' : '';
+		const rawUri = `${协议类型}://${uuid}@${rawServer}:${port}?security=tls&type=${uri传输参数 + ECHLINK参数}&${域名字段名}=${host}&fp=${config_JSON.Fingerprint || 'chrome'}&sni=${host}&${路径字段名}=${encodeURIComponent(pathValue) + TLS分片参数}&encryption=none&alpn=${encodeURIComponent(config_JSON.ALPN || '')}#${encodeURIComponent(name)}`;
+		nodes.push({
+			name,
+			protocol: 协议类型,
+			server,
+			rawServer,
+			port,
+			uuid,
+			transport: 传输协议,
+			host,
+			sni: host,
+			path: pathValue,
+			serviceName,
+			grpcMode: 传输协议 === 'grpc' ? gRPC模式 : '',
+			grpcUserAgent: 传输协议 === 'grpc' ? gRPCUserAgent : '',
+			tls: true,
+			skipCertVerify: Boolean(config_JSON.跳过证书验证),
+			fingerprint: config_JSON.Fingerprint || 'chrome',
+			alpn: alpnList,
+			ech: ECH启用,
+			echSni: ECH_SNI,
+			echDns: ECH_DNS,
+			ssCipher: '',
+			ssTls: false,
+			xhttpExtra,
+			udp: Boolean(config_JSON.订阅转换配置?.UDP),
+			xudp: Boolean(config_JSON.订阅转换配置?.XUDP),
+			rawUri,
+		});
+	});
+	return nodes;
+}
+
+function 渲染MihomoYAML(nodes = [], meta = {}) {
+	const lines = [
+		`# EdgeTunnel Native Subscription (mihomo) | Version: ${meta.version || Version}`,
+		'proxies:',
+	];
+	if (nodes.length === 0) return lines[0] + '\nproxies: []\n';
+	for (const n of nodes) {
+		lines.push(`  - name: ${yamlScalar(n.name)}`);
+		if (n.protocol === 'ss') {
+			lines.push('    type: ss');
+			lines.push(`    server: ${yamlScalar(n.server)}`);
+			lines.push(`    port: ${n.port}`);
+			lines.push(`    cipher: ${yamlScalar(n.ssCipher)}`);
+			lines.push(`    password: ${yamlScalar(n.uuid)}`);
+			lines.push(`    udp: ${n.udp}`);
+			lines.push('    plugin: v2ray-plugin');
+			lines.push('    plugin-opts:');
+			lines.push('      mode: websocket');
+			lines.push(`      tls: ${n.ssTls}`);
+			lines.push(`      host: ${yamlScalar(n.host)}`);
+			lines.push(`      path: ${yamlScalar(n.path)}`);
+			lines.push('      mux: false');
+			lines.push(`      skip-cert-verify: ${n.skipCertVerify}`);
+			continue;
+		}
+		lines.push(`    type: ${n.protocol}`);
+		lines.push(`    server: ${yamlScalar(n.server)}`);
+		lines.push(`    port: ${n.port}`);
+		if (n.protocol === 'trojan') {
+			lines.push(`    password: ${yamlScalar(n.uuid)}`);
+			lines.push(`    sni: ${yamlScalar(n.sni)}`);
+		} else {
+			lines.push(`    uuid: ${yamlScalar(n.uuid)}`);
+			lines.push('    tls: true');
+			lines.push(`    servername: ${yamlScalar(n.sni)}`);
+		}
+		lines.push(`    skip-cert-verify: ${n.skipCertVerify}`);
+		if (n.fingerprint) lines.push(`    client-fingerprint: ${yamlScalar(n.fingerprint)}`);
+		if (n.alpn.length > 0) {
+			lines.push('    alpn:');
+			for (const a of n.alpn) lines.push(`      - ${yamlScalar(a)}`);
+		}
+		lines.push(`    udp: ${n.udp}`);
+		lines.push(`    network: ${n.transport}`);
+		if (n.transport === 'ws') {
+			lines.push('    ws-opts:');
+			lines.push(`      path: ${yamlScalar(n.path)}`);
+			lines.push('      headers:');
+			lines.push(`        Host: ${yamlScalar(n.host)}`);
+		} else if (n.transport === 'grpc') {
+			lines.push('    grpc-opts:');
+			lines.push(`      grpc-service-name: ${yamlScalar(n.serviceName)}`);
+			if (n.grpcUserAgent) lines.push(`      grpc-user-agent: ${yamlScalar(n.grpcUserAgent)}`);
+		} else if (n.transport === 'xhttp') {
+			lines.push('    xhttp-opts:');
+			lines.push(`      path: ${yamlScalar(n.path)}`);
+			lines.push(`      host: ${yamlScalar(n.host)}`);
+			lines.push('      mode: stream-one');
+		}
+		if (n.ech) {
+			lines.push('    ech-opts:');
+			lines.push('      enable: true');
+			if (n.echSni) lines.push(`      query-server-name: ${yamlScalar(n.echSni)}`);
+		}
+	}
+	return lines.join('\n') + '\n';
+}
+
+function 渲染EgernYAML(nodes = [], meta = {}) {
+	const blocks = [];
+	const skipped = [];
+	for (const n of nodes) {
+		if (n.protocol === 'vless' && n.transport === 'ws') {
+			blocks.push([
+				'  - vless:',
+				`      name: ${yamlScalar(n.name)}`,
+				`      server: ${yamlScalar(n.server)}`,
+				`      port: ${n.port}`,
+				`      user_id: ${yamlScalar(n.uuid)}`,
+				`      udp_relay: ${n.udp}`,
+				'      transport:',
+				'        wss:',
+				`          path: ${yamlScalar(n.path)}`,
+				'          headers:',
+				`            Host: ${yamlScalar(n.host)}`,
+				`          sni: ${yamlScalar(n.sni)}`,
+				`          skip_tls_verify: ${n.skipCertVerify}`,
+			].join('\n'));
+		} else if (n.protocol === 'vless' && n.transport === 'grpc' && n.grpcMode === 'gun') {
+			blocks.push([
+				'  - vless:',
+				`      name: ${yamlScalar(n.name)}`,
+				`      server: ${yamlScalar(n.server)}`,
+				`      port: ${n.port}`,
+				`      user_id: ${yamlScalar(n.uuid)}`,
+				`      udp_relay: ${n.udp}`,
+				'      transport:',
+				'        grpc:',
+				`          service_name: ${yamlScalar(n.serviceName)}`,
+				`          sni: ${yamlScalar(n.sni)}`,
+				`          skip_tls_verify: ${n.skipCertVerify}`,
+			].join('\n'));
+		} else if (n.protocol === 'trojan' && n.transport === 'ws') {
+			blocks.push([
+				'  - trojan:',
+				`      name: ${yamlScalar(n.name)}`,
+				`      server: ${yamlScalar(n.server)}`,
+				`      port: ${n.port}`,
+				`      password: ${yamlScalar(n.uuid)}`,
+				`      sni: ${yamlScalar(n.sni)}`,
+				`      skip_tls_verify: ${n.skipCertVerify}`,
+				`      udp_relay: ${n.udp}`,
+				'      websocket:',
+				`        path: ${yamlScalar(n.path)}`,
+				`        host: ${yamlScalar(n.host)}`,
+			].join('\n'));
+		} else {
+			skipped.push(`${n.protocol}+${n.transport}${n.grpcMode ? '(' + n.grpcMode + ')' : ''}`);
+		}
+	}
+	const header = [`# EdgeTunnel Native Subscription (egern) | Version: ${meta.version || Version}`];
+	if (skipped.length > 0) {
+		const reasons = [...new Set(skipped)].join(', ');
+		header.push(`# skipped ${skipped.length} unsupported node(s) for Egern: ${reasons}`);
+	}
+	if (blocks.length === 0) return header.join('\n') + '\nproxies: []\n';
+	return header.join('\n') + '\nproxies:\n' + blocks.join('\n') + '\n';
+}
+
+function 渲染Surge节点列表(nodes = [], meta = {}) {
+	const lines = [`# EdgeTunnel Native Subscription (surge) | Version: ${meta.version || Version}`];
+	const skipped = [];
+	for (const n of nodes) {
+		if (n.protocol === 'trojan' && n.transport === 'ws') {
+			const safeName = n.name.replace(/[,=]/g, ' ').trim() || 'node';
+			const wsPath = n.path.replace(/,/g, '%2C');
+			lines.push(`${safeName} = trojan, ${n.server}, ${n.port}, password=${n.uuid}, sni=${n.sni}, skip-cert-verify=${n.skipCertVerify}, ws=true, ws-path=${wsPath}, ws-headers=Host:"${n.host}", udp-relay=${n.udp}`);
+		} else {
+			skipped.push(`${n.protocol}+${n.transport}`);
+		}
+	}
+	if (skipped.length > 0) lines.push(`# skipped ${skipped.length} unsupported node(s) for Surge: ${[...new Set(skipped)].join(', ')}`);
+	return lines.join('\n') + '\n';
+}
+
+function 渲染Loon节点列表(nodes = [], meta = {}) {
+	const lines = [`# EdgeTunnel Native Subscription (loon) | Version: ${meta.version || Version}`];
+	const skipped = [];
+	for (const n of nodes) {
+		const safeName = n.name.replace(/[,=]/g, ' ').trim() || 'node';
+		if (n.protocol === 'vless' && n.transport === 'ws') {
+			lines.push(`${safeName} = VLESS, ${n.server}, ${n.port}, "${n.uuid}", transport=ws, path="${n.path}", host="${n.host}", over-tls=true, sni="${n.sni}", skip-cert-verify=${n.skipCertVerify}, udp=${n.udp}`);
+		} else if (n.protocol === 'vless' && n.transport === 'grpc') {
+			lines.push(`${safeName} = VLESS, ${n.server}, ${n.port}, "${n.uuid}", transport=grpc, serviceName="${n.serviceName}", over-tls=true, sni="${n.sni}", skip-cert-verify=${n.skipCertVerify}, udp=${n.udp}`);
+		} else if (n.protocol === 'trojan' && n.transport === 'ws') {
+			lines.push(`${safeName} = Trojan, ${n.server}, ${n.port}, "${n.uuid}", transport=ws, path="${n.path}", host="${n.host}", over-tls=true, sni="${n.sni}", skip-cert-verify=${n.skipCertVerify}, udp=${n.udp}`);
+		} else {
+			skipped.push(`${n.protocol}+${n.transport}`);
+		}
+	}
+	if (skipped.length > 0) lines.push(`# skipped ${skipped.length} unsupported node(s) for Loon: ${[...new Set(skipped)].join(', ')}`);
+	return lines.join('\n') + '\n';
+}
+
+function 渲染URI与JSON(format, nodes = [], extraUris = [], meta = {}) {
+	const uris = [...extraUris, ...nodes.map(n => n.rawUri)];
+	if (format === 'uri') return uris.join('\n') + (uris.length ? '\n' : '');
+	if (format === 'b64') return utf8ToBase64(uris.join('\n'));
+	return JSON.stringify({
+		version: meta.version || Version,
+		format: 'json',
+		protocol: meta.protocol || '',
+		transport: meta.transport || '',
+		count: nodes.length,
+		extraUris,
+		nodes: nodes.map(({ rawUri, ...rest }) => ({ ...rest, uri: rawUri })),
+	}, null, 2);
+}
+
+function 渲染原生订阅({ format, 完整优选IP = [], 其他节点LINK = '', 反代IP池 = [], config_JSON = {}, userID = '', 协议类型 = 'vless', shuffleHosts = true }) {
+	const isLoonOrSurge = format === 'surge' || format === 'loon';
+	const nodes = 构建标准化节点列表({ 完整优选IP, 反代IP池, config_JSON, userID, 协议类型, isLoonOrSurge, shuffleHosts });
+	const extraUris = String(其他节点LINK || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+	const meta = { version: Version, protocol: 协议类型, transport: config_JSON.传输协议 || 'ws' };
+	if (format === 'mihomo') return { body: 渲染MihomoYAML(nodes, meta), contentType: 'application/x-yaml; charset=utf-8' };
+	if (format === 'egern') return { body: 渲染EgernYAML(nodes, meta), contentType: 'application/x-yaml; charset=utf-8' };
+	if (format === 'surge') return { body: 渲染Surge节点列表(nodes, meta), contentType: 'text/plain; charset=utf-8' };
+	if (format === 'loon') return { body: 渲染Loon节点列表(nodes, meta), contentType: 'text/plain; charset=utf-8' };
+	if (format === 'json') return { body: 渲染URI与JSON('json', nodes, extraUris, meta), contentType: 'application/json; charset=utf-8' };
+	return { body: 渲染URI与JSON(format === 'b64' ? 'b64' : 'uri', nodes, extraUris, meta), contentType: 'text/plain; charset=utf-8' };
+}
+
+export const __nativeSub = {
+	解析原生订阅格式,
+	构建标准化节点列表,
+	渲染MihomoYAML,
+	渲染EgernYAML,
+	渲染Surge节点列表,
+	渲染Loon节点列表,
+	渲染URI与JSON,
+	渲染原生订阅,
+	yamlScalar,
+	utf8ToBase64,
+};
+// <<< USOTI3_NATIVE_SUB_END
 
 /*
 
