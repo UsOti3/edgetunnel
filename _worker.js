@@ -498,7 +498,7 @@ export default {
 		return new Response(await nginx(), { status: 200, headers: { 'Content-Type': 'text/html; charset=UTF-8' } });
 		} catch (err) {
 			console.error('[edgetunnel] unhandled fetch error:', err?.stack || err);
-			return new Response(`Worker error: ${err?.name || 'Error'}: ${String(err?.message || '').slice(0, 160)}`, {
+			return new Response('Internal Server Error', {
 				status: 500,
 				headers: { 'Content-Type': 'text/plain; charset=UTF-8' },
 			});
