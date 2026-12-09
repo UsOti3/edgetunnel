@@ -41,7 +41,7 @@ export default {
 		反代并发拨号数 = Math.max(1, Number(env.PROXY_CONCURRENT_DIAL) || 反代并发拨号数);
 		TCP并发拨号数 = Math.max(1, Number(env.TCP_CONCURRENT_DIAL) || TCP并发拨号数);
 		if (!env.TCP_CONCURRENT_DIAL && TCP并发拨号数 !== 1 && 识别运营商(request) === 'cmcc') TCP并发拨号数 = 1;
-		let 默认反代IP = (`${request.cf.colo}.${特征码字典[0]}.${特征码字典[1]}SsSs.nEt`).toLowerCase(), 默认反代兜底 = true;
+		let 默认反代IP = (`${request.cf?.colo || 'CF'}.${特征码字典[0]}.${特征码字典[1]}SsSs.nEt`).toLowerCase(), 默认反代兜底 = true;
 		if (env.PROXYIP) {
 			const proxyIPs = await 整理成数组(env.PROXYIP);
 			默认反代IP = proxyIPs[Math.floor(Math.random() * proxyIPs.length)];
@@ -5892,7 +5892,8 @@ async function 生成随机IP(request, count = 16, 指定端口 = -1) {
 }
 
 async function 整理成数组(内容) {
-	var 替换后的内容 = 内容.replace(/[	"'\r\n]+/g, ',').replace(/,+/g, ',');
+	const 文本内容 = Array.isArray(内容) ? 内容.join(',') : String(内容 ?? '');
+	var 替换后的内容 = 文本内容.replace(/[	"'\r\n]+/g, ',').replace(/,+/g, ',');
 	if (替换后的内容.charAt(0) == ',') 替换后的内容 = 替换后的内容.slice(1);
 	if (替换后的内容.charAt(替换后的内容.length - 1) == ',') 替换后的内容 = 替换后的内容.slice(0, 替换后的内容.length - 1);
 	const 地址数组 = 替换后的内容.split(',');
@@ -8041,18 +8042,20 @@ function 渲染原生订阅({ format, 完整优选IP = [], 其他节点LINK = ''
 	return { body: 渲染URI与JSON(format === 'b64' ? 'b64' : 'uri', nodes, extraUris, meta), contentType: 'text/plain; charset=utf-8' };
 }
 
-export const __nativeSub = {
-	解析原生订阅格式,
-	构建标准化节点列表,
-	渲染MihomoYAML,
-	渲染EgernYAML,
-	渲染Surge节点列表,
-	渲染Loon节点列表,
-	渲染URI与JSON,
-	渲染原生订阅,
-	yamlScalar,
-	utf8ToBase64,
-};
+if (typeof process !== 'undefined' && process.release?.name === 'node') {
+	globalThis.__EDGETUNNEL_NATIVE_SUB__ = {
+		解析原生订阅格式,
+		构建标准化节点列表,
+		渲染MihomoYAML,
+		渲染EgernYAML,
+		渲染Surge节点列表,
+		渲染Loon节点列表,
+		渲染URI与JSON,
+		渲染原生订阅,
+		yamlScalar,
+		utf8ToBase64,
+	};
+}
 // <<< USOTI3_NATIVE_SUB_END
 
 /*

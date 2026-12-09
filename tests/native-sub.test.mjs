@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import worker, { __nativeSub } from '../_worker.js';
+import worker from '../_worker.js';
+
+const __nativeSub = globalThis.__EDGETUNNEL_NATIVE_SUB__;
 
 const {
 	解析原生订阅格式,
@@ -73,6 +75,12 @@ function makeBaseConfig(overrides = {}) {
 		...overrides,
 	};
 }
+
+test('_worker.js exports only default Worker handler for Cloudflare Workers compatibility', async () => {
+	const mod = await import('../_worker.js');
+	assert.deepEqual(Object.keys(mod), ['default']);
+	assert.equal(typeof mod.default?.fetch, 'function');
+});
 
 test('解析原生订阅格式 handles explicit params, shorthands, NATIVE_SUB, and subapi override', () => {
 	assert.equal(解析原生订阅格式(new URL('https://w.example.invalid/sub?native=mihomo'), 'curl/8.0', {}), 'mihomo');
